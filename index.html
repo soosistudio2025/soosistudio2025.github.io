@@ -1046,38 +1046,74 @@ const PillBtn = ({ active, onClick, children, className = "" }) => (
             {error && <div className="field-error"><Icon name="alert-circle" size={12}/>{error}</div>}
         </div>
     );
-    // --- 修改後的集點進度卡 (包含套用按鈕) ---
+    const formatLoyaltyMd = (value) => {
+        if (!value) return '';
+        const day = String(value).split('T')[0];
+        const parts = day.split('-');
+        if (parts.length < 3) return day;
+        return `${Number(parts[1])}月${Number(parts[2])}日`;
+    };
+    const formatLoyaltyNextMd = (value) => {
+        if (!value) return '';
+        const day = String(value).split('T')[0];
+        const dt = new Date(`${day}T00:00:00`);
+        if (Number.isNaN(dt.getTime())) return '';
+        dt.setDate(dt.getDate() + 1);
+        return `${dt.getMonth() + 1}月${dt.getDate()}日`;
+    };
+    // --- 集點進度卡：與後端同一套 50 天回推 ---
     const LoyaltyProgressCard = ({ info, formData, setFormData, isCustomerMode }) => {
         if (!info || info.count === undefined) return null;
-        if (info.count === 0 && !info.message) return null;
-        const isCompleted = info.eligible;
-        const current = isCompleted ? 5 : info.count;
-        const deadline = info.deadline;
+        const isCompleted = Boolean(info.eligible);
+        const shown = Math.min(info.count || 0, 4);
+        const remaining = info.remaining ?? Math.max(0, 4 - (info.count || 0));
+        const hasAnchor = Boolean(info.anchor_date);
+        const deadlineText = formatLoyaltyMd(info.deadline);
+        const pivotText = formatLoyaltyMd(info.pivot_date || info.anchor_date);
+        const anchorText = formatLoyaltyMd(info.anchor_date);
+        let hint = info.message || '';
+        if (info.deadline_kind === 'qualify_until' && deadlineText && pivotText) {
+            hint = `最晚可選 ${deadlineText}。改到 ${formatLoyaltyNextMd(info.deadline)} 以後，${pivotText} 那次就不計入。`;
+        } else if (info.deadline_kind === 'anchor_until' && deadlineText && anchorText) {
+            hint = `請在 ${deadlineText} 前（含當天）預約，${anchorText} 這次折價才算在這一輪。`;
+        } else if (info.deadline_kind === 'oldest_drops' && deadlineText && pivotText) {
+            hint = `${pivotText} 這筆會在 ${deadlineText} 後退出現在的計算。`;
+        } else if (!info.deadline) {
+            hint = '選定日前 50 天內尚無預約。';
+        }
+        const title = isCompleted
+            ? '這次可折 $200'
+            : (hasAnchor
+                ? `還差 ${remaining} 次`
+                : (info.count > 0
+                    ? `以這次預約往回 50 天，已有 ${info.count} 次，還差 ${remaining} 次`
+                    : '還差 4 次'));
         return (
             <div className={`cute-card p-5 border-2 bg-white relative overflow-hidden animate-in slide-in-from-top-4 duration-500 ${isCompleted ? 'border-soosi-red/30' : 'border-soosi-wood/20'}`}>
-                {/* 背景裝飾 */}
                 <div className="absolute top-0 right-0 w-24 h-24 bg-soosi-accent/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
                 
-                <div className="flex justify-between items-start mb-4 relative z-10">
-                    <div className="flex items-center gap-2">
-                        <div className="bg-soosi-wood text-white p-1.5 rounded-lg shadow-sm">
+                <div className="flex justify-between items-start mb-4 relative z-10 gap-3">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <div className="bg-soosi-wood text-white p-1.5 rounded-lg shadow-sm shrink-0">
                             <Icon name="crown" size={18} />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <div className="text-[10px] font-bold text-gray-400 tracking-wider">50天回訪優惠</div>
-                            <div className="text-sm font-black text-soosi-dark">
-                                {isCompleted ? "🎉 恭喜達成優惠！" : `目前累積：第 ${current} 次`}
+                            <div className="text-sm font-black text-soosi-dark leading-snug">
+                                {isCompleted ? '🎉 這次可折 $200' : title}
                             </div>
+                            {hasAnchor && !isCompleted && (
+                                <div className="text-[10px] font-bold text-soosi-wood mt-0.5">含 {anchorText} 的折價，已有 {shown}／4 次</div>
+                            )}
                         </div>
                     </div>
                     
-                    {/* ★ 按鈕區域：符合資格時顯示「套用按鈕」 ★ */}
                     {isCompleted ? (
                         <button 
                             type="button"
                             disabled={isCustomerMode}
                             onClick={() => setFormData(p => ({ ...p, usePromo50: !p.usePromo50 }))}
-                            className={`text-xs font-bold px-3 py-1.5 rounded-full transition-all flex items-center gap-1 shadow-sm active:scale-95 ${
+                            className={`text-xs font-bold px-3 py-1.5 rounded-full transition-all flex items-center gap-1 shadow-sm active:scale-95 shrink-0 ${
                                 formData.usePromo50 
                                 ? 'bg-soosi-red text-white ring-2 ring-offset-1 ring-soosi-red' 
                                 : 'bg-white text-soosi-red border border-soosi-red hover:bg-red-50'
@@ -1087,61 +1123,46 @@ const PillBtn = ({ active, onClick, children, className = "" }) => (
                             {formData.usePromo50 ? "已套用折扣" : "立即折抵"}
                         </button>
                     ) : (
-                        /* 未符合資格時顯示期限或加油文字 */
-                        deadline ? (
-                            <div className="flex flex-col items-end">
-                                <span className="text-[9px] font-bold text-gray-400">本輪截止</span>
+                        deadlineText ? (
+                            <div className="flex flex-col items-end shrink-0">
+                                <span className="text-[9px] font-bold text-gray-400">{info.deadline_kind === 'oldest_drops' ? '次數保留到' : '最晚可約'}</span>
                                 <div className="flex items-center gap-1 bg-red-50 text-soosi-red px-2 py-1 rounded-md border border-red-100">
                                     <Icon name="clock" size={10} />
-    <span className="text-[10px] font-black">{deadline ? deadline.split('T')[0] : ''}</span>
+                                    <span className="text-[10px] font-black">{String(info.deadline).split('T')[0]}</span>
                                 </div>
                             </div>
-                        ) : (
-                            <div className="px-2 py-1 rounded-md text-[10px] font-black bg-gray-100 text-gray-500">
-                                加油！快達成了
-                            </div>
-                        )
+                        ) : null
                     )}
                 </div>
 
-                {/* 進度條區域 */}
                 <div className="relative px-2 py-2 mb-2">
                     <div className="absolute top-1/2 left-0 w-full h-1.5 bg-gray-100 -translate-y-1/2 rounded-full z-0"></div>
-    <div className="absolute top-1/2 left-0 h-1.5 bg-gradient-to-r from-soosi-wood to-soosi-accent -translate-y-1/2 rounded-full z-0 transition-all duration-1000 ease-out" 
-        style={{ width: `${Math.min(Math.max(0, (current - 1) * 25), 100)}%` }}></div>
+                    <div className="absolute top-1/2 left-0 h-1.5 bg-gradient-to-r from-soosi-wood to-soosi-accent -translate-y-1/2 rounded-full z-0 transition-all duration-1000 ease-out" 
+                        style={{ width: `${shown * 25}%` }}></div>
 
                     <div className="relative z-10 flex justify-between">
                         {[1, 2, 3, 4].map((step) => {
-                            const active = current >= step;
+                            const active = shown >= step;
+                            const isAnchorDot = hasAnchor && step === 1;
                             return (
-                                <div key={step} className="flex flex-col items-center gap-1 group">
+                                <div key={step} className="flex flex-col items-center gap-1">
                                     <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-black border-2 transition-all duration-500 ${
                                         active 
-                                        ? 'bg-soosi-wood border-soosi-wood text-white shadow-md scale-110' 
+                                        ? (isAnchorDot ? 'bg-soosi-red border-soosi-red text-white shadow-md scale-110' : 'bg-soosi-wood border-soosi-wood text-white shadow-md scale-110')
                                         : 'bg-white border-gray-200 text-gray-300'
                                     }`}>
-                                        {active ? <Icon name="check" size={12}/> : step}
+                                        {isAnchorDot ? '折' : (active ? <Icon name="check" size={12}/> : step)}
                                     </div>
                                 </div>
                             );
                         })}
-                        <div className="flex flex-col items-center gap-1">
-                            <div className={`w-9 h-9 -mt-1 rounded-full flex items-center justify-center border-2 transition-all duration-500 ${
-                                isCompleted 
-                                ? 'bg-soosi-red border-soosi-red text-white shadow-lg animate-bounce' 
-                                : 'bg-white border-gray-200 text-gray-300'
-                            }`}>
-                                <Icon name="gift" size={18} />
-                            </div>
-                        </div>
                     </div>
                 </div>
                 
-    {/* 提示文字 - 修正：直接讀取後端 info.message 以顯示優化文案 */}
-                <div className="text-[10px] font-bold text-gray-400 text-center animate-in fade-in">
-                    {isCompleted 
-                        ? (formData.usePromo50 ? "折扣已生效，本次消費將折抵 $200" : "點擊上方按鈕即可使用優惠") 
-                        : info.message}
+                <div className="text-[10px] font-bold text-gray-400 text-center animate-in fade-in leading-relaxed">
+                    {isCompleted
+                        ? (formData.usePromo50 ? `折扣已生效，本次消費將折抵 $200。${hint}` : `點擊上方按鈕即可使用優惠。${hint}`)
+                        : hint}
                 </div>
             </div>
         );
@@ -2118,7 +2139,6 @@ useEffect(() => {
                 });
     const [showDiscountModal, setShowDiscountModal] = useState(false);
         const [discountMessage, setDiscountMessage] = useState('');
-    const promoDeadlineWarnedRef = useRef('');
     const [formData, setFormData] = useState({
         email: '', owner_name: '', phone: '', owner_id: '', address: '',
         emergency_name: '', emergency_phone: '',
@@ -2390,46 +2410,27 @@ const handleSwitchPet = (newIdx) => {
 
     console.log("✅ [3] Supabase 回傳結果:", data);
 
-                    // ★ 修改：將後端回傳的集點資訊存入 State，供介面顯示
-    if (data) {
-                        const selectedDate = new Date(`${checkDate}T00:00:00`);
-                        const deadlineDateStr = data.deadline ? String(data.deadline).split('T')[0] : null;
-                        const deadlineDate = deadlineDateStr ? new Date(`${deadlineDateStr}T00:00:00`) : null;
-                        const isPastDeadline = Boolean(data.eligible && deadlineDate && selectedDate > deadlineDate);
-                        const finalEligible = data.eligible && !isPastDeadline;
-                        const finalMessage = isPastDeadline
-                            ? '⚠️ 已超過本輪優惠期限，系統已自動取消本次 $200 折抵'
-                            : data.message;
-
+                    if (data) {
+                        const eligible = Boolean(data.eligible);
                         setLoyaltyInfo({
                             count: data.count || 0,
-                            eligible: finalEligible,
-                            deadline: data.deadline, 
-                            message: finalMessage
+                            remaining: data.remaining ?? Math.max(0, 4 - (data.count || 0)),
+                            eligible,
+                            deadline: data.deadline || null,
+                            deadline_kind: data.deadline_kind || null,
+                            anchor_date: data.anchor_date || null,
+                            pivot_date: data.pivot_date || null,
+                            message: data.message || ''
                         });
 
-                        // 原本的優惠彈窗與勾選邏輯
-                        if (isPastDeadline) {
-                            if (formData.usePromo50) {
-                                setFormData(prev => ({ ...prev, usePromo50: false }));
-                            }
-                            const warnKey = `${formData.phone}_${formData.pet_name}_${checkDate}_${deadlineDateStr || ''}`;
-                            if (promoDeadlineWarnedRef.current !== warnKey) {
-                                promoDeadlineWarnedRef.current = warnKey;
-                                alert('⚠️ 你選擇的日期已超過優惠截止日，本次無法使用 $200 折扣。');
-                            }
-                        } else if (data.eligible) {
-                            console.log("🎉 [Result] 符合資格！");
-                            if (!formData.usePromo50) { 
+                        if (eligible) {
+                            if (!formData.usePromo50) {
                                 setFormData(prev => ({ ...prev, usePromo50: true }));
-                                setDiscountMessage(data.message);
-                                setShowDiscountModal(true); 
+                                setDiscountMessage(data.message || '這次可折 $200');
+                                setShowDiscountModal(true);
                             }
-                        } else {
-                            console.log("❄️ [Result] 不符合資格");
-                            if (formData.usePromo50) {
-                                setFormData(prev => ({ ...prev, usePromo50: false }));
-                            }
+                        } else if (formData.usePromo50) {
+                            setFormData(prev => ({ ...prev, usePromo50: false }));
                         }
                     }
 
@@ -2445,8 +2446,7 @@ const handleSwitchPet = (newIdx) => {
 
             return () => clearTimeout(timer);
 
-        }, [formData.phone, formData.pet_name, formData.bookingDate, formData.checkInDate, formData.addGrooming, isBoarding, isCustomerMode, formData.usePromo50]); 
-        // ↑ 注意：我在依賴陣列最後加了 formData.usePromo50 確保狀態改變會觸發 log  
+        }, [formData.phone, formData.pet_name, formData.bookingDate, formData.checkInDate, formData.addGrooming, isBoarding, isCustomerMode]);  
 
                 // Routing
                 useEffect(() => {
@@ -4909,9 +4909,9 @@ if (view === 'success') {
                                             <div className="absolute top-0 right-0 bg-soosi-accent text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg">優惠方案</div>
                                             <p className="font-black text-soosi-wood">★ 五次美容連續回訪優惠方案</p>
                                             <ul className="list-disc pl-4 text-xs space-y-1 text-soosi-dark/90">
-                                                <li><span className="font-bold">條件：</span>首次起 35日內 完成第1至4次美容。</li>
-                                                <li><span className="font-bold">折扣：</span>第4次後 15日內 回訪第5次，享 <span className="font-bold text-soosi-red">$200 折抵</span>。</li>
-                                                <li>僅限同一毛孩，不得轉讓、拆分或兌現。逾期視同放棄。</li>
+                                                <li><span className="font-bold">條件：</span>以當次預約日往回 50 日（含起日），同一毛孩要有 4 次未取消的美容預約。</li>
+                                                <li><span className="font-bold">折扣：</span>這 4 次都未折過價，或自最近一次折價預約（含該次）起算已滿 4 次，當次再折 <span className="font-bold text-soosi-red">$200</span>。</li>
+                                                <li>僅限同一毛孩。已取消不計。超過 50 日的預約不再計入這一輪。</li>
                                                 <li>若毛孩健康狀況不適合繼續美容，雙方得另行協議。</li>
                                             </ul>
                                         </div>
