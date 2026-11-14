@@ -1078,7 +1078,7 @@ const PillBtn = ({ active, onClick, children, className = "" }) => (
             hint = `請在 ${deadlineText} 前（含當天）預約，${anchorText} 這次折價才算在這一輪。`;
         } else if (info.deadline_kind === 'oldest_drops' && deadlineText && pivotText) {
             hint = `${pivotText} 這筆會在 ${deadlineText} 後退出現在的計算。`;
-        } else if (!info.deadline) {
+        } else if (!info.deadline && !(info.count > 0)) {
             hint = '選定日前 50 天內尚無預約。';
         }
         const title = isCompleted
@@ -3545,6 +3545,15 @@ if (view === 'success') {
                                 </div>
                             </section>
 
+                            {loyaltyInfo && (!isBoarding || formData.addGrooming) && (
+                                <LoyaltyProgressCard
+                                    info={loyaltyInfo}
+                                    formData={formData}
+                                    setFormData={setFormData}
+                                    isCustomerMode={isCustomerMode}
+                                />
+                            )}
+
                             {/* 新增：預約時間區塊 (移到寵物資料下方) */}
                             <section className="cute-card p-8 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500 delay-100">
     <div className="flex items-center justify-between border-b-2 border-dashed border-soosi-wood/10 pb-4">
@@ -3828,18 +3837,6 @@ if (view === 'success') {
                                                 </div>
                                             )}
                                         </div>
-    {/* ★ 集點卡 (傳入控制參數) ★ */}
-                                        {loyaltyInfo && (
-                                            <div className="mb-6">
-                                                <LoyaltyProgressCard 
-                                                    info={loyaltyInfo} 
-                                                    formData={formData}        // 傳入表單資料
-                                                    setFormData={setFormData}  // 傳入設定函數
-                                                    isCustomerMode={isCustomerMode} // 傳入是否為客人模式(鎖定)
-                                                />
-                                            </div>
-                                        )}
-
     {/* 預估金額區塊 (美容專用) */}
     {/* 修改後的金額輸入區塊：帳單明細風格 */}
     <div className="cute-card p-6 space-y-4 border-2 border-soosi-wood/20">
@@ -4435,18 +4432,6 @@ if (view === 'success') {
                                     </div>
                                 </div>
                                 )}
-
-    {/* ★ 集點卡：美容模式永遠顯示；住宿模式只有在「加購洗澡」時才顯示 ★ */}
-    {loyaltyInfo && (!isBoarding || formData.addGrooming) && (
-        <div className="mb-6">
-            <LoyaltyProgressCard 
-                info={loyaltyInfo} 
-                formData={formData}        
-                setFormData={setFormData}  
-                isCustomerMode={isCustomerMode} 
-            />
-        </div>
-    )}
 
     {/* 新增：本次服務金額 (獨立區塊，永遠顯示) */}
                                 <div className="cute-card p-6 space-y-4 border-2 border-soosi-wood/20">
