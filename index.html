@@ -1434,7 +1434,7 @@ const PillBtn = ({ active, onClick, children, className = "" }) => (
                             }
 
                             console.log('🔍 [SW] 開始註冊 Service Worker...');
-                            const registration = await navigator.serviceWorker.register('./sw.js?v=39');
+                            const registration = await navigator.serviceWorker.register('./sw.js?v=40');
                             console.log('✅ [SW] 註冊成功:', registration);
 
                             // 🌟 版本相同且沒有 waiting worker，不顯示提示
@@ -2769,6 +2769,12 @@ await rpcCall('submit_form_data', finalSubmitData);
             // 🌟 串接 Resend：傳送完整資料給後端
             let contractHtmlFromServer = "";
             try {
+                const bookingTimeSummary = isBoarding
+                    ? (formData.isDaycare
+                        ? `安親 ${formData.checkInDate || formData.bookingDate || ''}${formData.bookingTime ? ` ${formData.bookingTime}` : ''}${formData.bookingTimeEnd ? ` ~ ${formData.bookingTimeEnd}` : ''}`.replace(/\s+/g, ' ').trim()
+                        : `住宿 ${formData.checkInDate || ''} 入住${formData.bookingTime ? ` ${formData.bookingTime}` : ''} ~ ${formData.checkOutDate || ''} 退房${formData.bookingTimeEnd ? ` ${formData.bookingTimeEnd}` : ''}`.replace(/\s+/g, ' ').trim())
+                    : `美容 ${formData.bookingDate || ''}${formData.bookingTime ? ` ${formData.bookingTime}` : ''}`.replace(/\s+/g, ' ').trim();
+
 const edgeResp = await fetch(`${supabaseUrl}/functions/v1/send-resend-email`, {
     method: 'POST',
     headers: {
@@ -2777,6 +2783,13 @@ const edgeResp = await fetch(`${supabaseUrl}/functions/v1/send-resend-email`, {
     },
     body: JSON.stringify({
         ...formData,
+        bookingDate: formData.bookingDate || '',
+        bookingTime: formData.bookingTime || '',
+        bookingTimeEnd: formData.bookingTimeEnd || '',
+        checkInDate: formData.checkInDate || '',
+        checkOutDate: formData.checkOutDate || '',
+        isDaycare: Boolean(formData.isDaycare),
+        booking_time_summary: bookingTimeSummary,
         petList: petListToValidate, 
         total_price: calculatedTotalPrice, 
         isBoarding: isBoarding, 
